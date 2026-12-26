@@ -1,0 +1,150 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Looplane • Watch</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0b10;color:white;font:15px system-ui;color-scheme:dark}
+header,nav,footer,.row{display:flex;gap:12px;align-items:center}header{height:72px;padding:0 4%;border-bottom:1px solid #ffffff15;justify-content:space-between}
+b{font-size:23px;letter-spacing:-1px}i,.on{color:#baff59}i{font:900 34px system-ui;vertical-align:-2px}
+button,select,input{font:inherit;color:inherit;background:#23232c;border:0;border-radius:30px;padding:11px 16px;cursor:pointer;font-weight:600}
+button:hover{background:#393948}#add,.primary{background:#baff59;color:#111}
+main{height:calc(100dvh - 72px);display:grid;place-items:center}
+section{position:relative;width:min(94vw,48dvh,510px);height:calc(100% - 36px);max-height:900px}
+#feed{height:100%;overflow:auto;scroll-snap-type:y mandatory;scrollbar-width:none;border-radius:22px;background:black;overscroll-behavior:contain}
+article{height:100%;position:relative;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
+video,canvas{width:100%;height:100%;display:block}canvas{object-fit:cover}
+footer{position:absolute;bottom:0;width:100%;display:block;padding:105px 22px 18px;background:linear-gradient(transparent,#000d);pointer-events:none}
+h2{margin:6px 0 18px;font-size:22px;overflow-wrap:anywhere}small{letter-spacing:2px;font-weight:700;color:#ceff90}
+input[type=range]{width:100%;padding:0;accent-color:#baff59;margin:0;pointer-events:auto}
+aside{position:absolute;bottom:8%;left:calc(100% + 16px);display:grid;gap:12px;text-align:center}
+aside button{width:62px;padding:10px 0;font-size:11px}svg{display:block;width:24px;height:24px;margin:0 auto 5px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.on svg{fill:currentColor}
+nav{position:absolute;right:14px;top:14px}nav button,nav select{background:#08091290;font-size:13px}
+dialog{border:1px solid #444;background:#181820;color:white;border-radius:22px;width:min(410px,95vw);padding:24px}dialog::backdrop{background:#000a}form{display:grid;gap:15px}input{min-width:0;width:100%;cursor:text}
+#pause{position:absolute;top:45%;left:50%;transform:translateX(-50%);pointer-events:none;font-size:40px;text-shadow:0 2px 12px black}
+#msg{position:absolute;top:20%;left:10%;width:80%;text-align:center;background:#111c;border-radius:16px;overflow-wrap:anywhere}
+#msg:empty{display:none}#msg:not(:empty){padding:10px}
+@media(max-width:700px){header{height:60px;gap:4px}b{font-size:17px}button,select{font-size:13px;padding:10px}.row{gap:4px}main{height:calc(100dvh - 60px)}section{height:100%;width:100vw}#feed{border-radius:0}aside{left:auto;right:10px;bottom:17%;gap:7px}aside button{background:#08091299;width:51px}h2{padding-right:50px}}
+</style>
+<header><b><i>∞</i> Looplane</b><div class=row><button class=on id=all>For you</button><button id=saved>Saved</button></div><button id=add>＋ Upload</button></header>
+<main><section><div id=feed></div>
+<nav><select id=topic aria-label="Filter by topic"><option>All topics</option><option>Nature</option><option>Abstract</option><option>Uploads</option></select><button id=auto>Auto off</button></nav>
+<aside>
+<button id=like><svg viewBox="0 0 24 24"><path d="M12 21 3 12C-3 4 7 0 12 6 17 0 27 4 21 12Z"/></svg>Like</button>
+<button id=save><svg viewBox="0 0 24 24"><path d="M5 3H19V22L12 17 5 22Z"/></svg>Save</button>
+<button id=sound>Unmute</button><button id=prev aria-label=Previous>▲</button><button id=next aria-label=Next>▼</button>
+</aside><div id=pause></div><div id=msg role=status></div></section></main>
+<dialog id=box><form id=form><h2>Upload a clip</h2>Stored on this computer · MP4 or WebM up to 250 MB
+<input id=file type=file accept="video/mp4,video/webm" required><input id=caption maxlength=100 placeholder="Write a caption" required>
+<div class=row><button type=button id=cancel>Cancel</button><button class=primary id=submitClip>Upload</button></div><span id=error></span></form></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const feed=$('feed'), box=$('box'), topic=$('topic')
+let clips=['Last light in the valley','Inside the spiral','Blue hour'].map((title,id)=>({title,id,topic:id===1?'Abstract':'Nature'}))
+let list=[],idx=0,playing=true,muted=true,automatic=false,only=false,time=0,last=0
+const current=()=>feed.children[idx],video=()=>current()?.querySelector('video')
+function buttons(){
+ for(const k of ['like','save']){
+ const on=!!list[idx]&&!!localStorage[k+list[idx].id]
+ $(k).classList.toggle('on',on);$(k).setAttribute('aria-pressed',on)
+ }
+ $('sound').hidden=!video()
+ $('pause').textContent=playing||!list.length?'':'▶'
+}
+function activate(i){
+ idx=i;time=0;playing=true
+ feed.querySelectorAll('video').forEach(v=>v.pause())
+ const v=video()
+ $('msg').textContent=list.length?'':only?'Save a clip to see it here.':'Upload a video to get started.'
+ if(v){v.muted=muted;v.play().catch(e=>{if(v===video()&&e.name!=='AbortError'){playing=false;buttons();if(v.error)$('msg').textContent='Unable to play this format.'}})}
+ buttons()
+}
+function render(){
+ list=clips.filter(c=>(!only||localStorage['save'+c.id])&&(!topic.selectedIndex||topic.value===c.topic))
+ feed.replaceChildren()
+ for(const c of list){
+ const el=document.createElement('article')
+ el.innerHTML=(c.src?'<video playsinline preload=metadata></video>':'<canvas width=540 height=960></canvas>')+'<footer><small></small><h2></h2><input aria-label="Seek" type=range min=0 max=1000 value=0></footer>'
+ el.querySelector('small').textContent=c.src?'YOUR CLIP':'LOOPLANE STUDIO  /  '+c.topic.toUpperCase()
+ el.querySelector('h2').textContent=c.title
+ const v=el.querySelector('video')
+ if(v){v.src=c.src;v.onended=()=>{if(v===video())finish()}}
+ el.querySelector('input').oninput=e=>{let f=e.target.value/1000;if(v&&v.duration)v.currentTime=v.duration*f;else time=12*f}
+ el.firstChild.onclick=toggle
+ feed.append(el)
+ }
+ feed.scrollTop=0;activate(0)
+}
+function toggle(){
+ if(!list.length)return
+ playing=!playing
+ const v=video()
+ if(v){if(playing)v.play().catch(()=>{$('msg').textContent='Playback unavailable';playing=false;buttons()});else v.pause()}
+ buttons()
+}
+function move(d){if(list.length)feed.scrollTo({top:((idx+d+list.length)%list.length)*feed.clientHeight,behavior:'instant'})}
+function finish(){time=0;if(automatic&&list.length>1)move(1);else if(video()){video().currentTime=0;activate(idx)}}
+feed.onscroll=()=>{const i=Math.round(feed.scrollTop/feed.clientHeight);if(list[i]&&idx!==i)activate(i)}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1)
+document.onkeydown=e=>{if(box.open||['INPUT','SELECT','BUTTON'].includes(e.target.tagName))return
+if(e.key===' ')toggle();if(e.key==='ArrowDown')move(1);if(e.key==='ArrowUp')move(-1)}
+$('auto').onclick=e=>{automatic=!automatic;e.target.textContent=automatic?'Auto next':'Auto off';e.target.classList.toggle('on',automatic)}
+$('sound').onclick=e=>{muted=!muted;video().muted=muted;e.target.textContent=muted?'Unmute':'Mute'}
+for(const k of ['like','save'])$(k).onclick=()=>{
+ if(!list[idx])return
+ const key=k+list[idx].id
+ if(localStorage[key])localStorage.removeItem(key);else localStorage[key]='1'
+ if(only&&k==='save')render();else buttons()
+}
+function tab(s){only=s;$('all').classList.toggle('on',!s);$('saved').classList.toggle('on',s);topic.selectedIndex=0;render()}
+$('all').onclick=()=>tab(false);$('saved').onclick=()=>tab(true);topic.onchange=render
+$('add').onclick=()=>{if(playing&&list.length)toggle();box.showModal()}
+$('cancel').onclick=()=>box.close()
+$('form').onsubmit=async e=>{
+ e.preventDefault();const f=$('file').files[0]
+ $('submitClip').disabled=true;$('error').textContent='Uploading…'
+ try{
+ if(!f.size||f.size>250*1024**2)throw Error('Choose a nonempty clip up to 250 MB.')
+ const title=$('caption').value
+ const r=await fetch('/upload?title='+encodeURIComponent(title),{method:'POST',headers:{'X-Loop':'1'},body:f})
+ if(!r.ok)throw Error('Upload failed. Use MP4 or WebM on localhost.')
+ const id=await r.text()
+ clips.unshift({id,title,topic:'Uploads',src:'/clips/'+id})
+ box.close();e.target.reset();$('error').textContent='';tab(false)
+ }catch(err){$('error').textContent=err.message}finally{$('submitClip').disabled=false}
+}
+function draw(canvas,id,t){
+ const g=canvas.getContext('2d'),s=Math.sin
+ const sky=g.createLinearGradient(0,0,0,960)
+ const colors=[['#26164d','#f46473','#ffb561'],['#080920','#261551','#080920'],['#070c31','#325b97','#65f5d6']][id]
+ colors.forEach((c,i)=>sky.addColorStop(i*.32,c));g.fillStyle=sky;g.fillRect(0,0,540,960)
+ if(id===1){
+ g.save();g.translate(270,460)
+ for(let j=0;j<80;j++){
+ let z=(j+t*5)%80,r=16+z*z/10
+ g.strokeStyle='hsl('+(z*3+155)+' 95% 68%)';g.lineWidth=1+z/30
+ g.rotate(.065+s(t)*.012);g.strokeRect(-r,-r,2*r,2*r)
+ }g.restore();return
+ }
+ for(let j=0;j<160;j++){g.fillStyle='rgba(255,255,255,'+(.45+.4*s(j+t))+')';g.fillRect(j*113%540,j*j*13%365,2,2)}
+ g.fillStyle=id?'#e1ffff':'#fff1b7';g.shadowBlur=50;g.shadowColor=g.fillStyle
+ g.beginPath();g.arc(296,380+24*s(t*.52),id?60:103,0,7);g.fill();g.shadowBlur=0
+ for(let j=0;j<7;j++){
+ g.fillStyle='hsl('+(id?220:280+j*6)+' 42% '+(42-j*6)+'%)'
+ g.beginPath();g.moveTo(0,960)
+ for(let x=0;x<=542;x+=2){
+ let u=x+j*126+25*j*s(.52*t)
+ g.lineTo(x,476+j*57+62*s(u*.012)+27*s(u*.024)+7*s(u*.087)+3*s(u*.25))
+ }g.lineTo(540,960);g.fill()
+ }
+}
+function tick(now){
+ requestAnimationFrame(tick)
+ if(now-last<32)return
+ const dt=Math.min(.1,(now-last)/1000);last=now
+ if(!current())return
+ const v=video()
+ if(!v){if(playing)time+=dt;draw(current().firstChild,list[idx].id,time);if(time>=12&&playing)finish()}
+ current().querySelector('input').value=1000*(v?v.currentTime/v.duration||0:time/12)
+}
+render();requestAnimationFrame(tick)
+fetch('/feed').then(r=>r.json()).then(data=>{if(data.length){clips.unshift(...data);render()}}).catch(()=>{$('msg').textContent='Start server.mjs to load uploads.'})
+</script></html>
